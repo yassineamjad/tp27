@@ -1,0 +1,57 @@
+x-book: &book
+  build: .
+  image: mliaedu/loans:local
+  depends_on:
+    mysql: {condition: service_healthy}
+    pricing: {condition: service_healthy}
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
+    interval: 3s
+    timeout: 5s
+    start_period: 35s
+    retries: 25
+x-book-env: &book-env
+  SPRING_PROFILES_ACTIVE: docker
+  PRICING_URL: http://pricing:8080
+  DB_PASSWORD: ${BOOK_DB_PASSWORD:?Configure BOOK_DB_PASSWORD}
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: books
+      MYSQL_USER: books
+      MYSQL_PASSWORD: ${BOOK_DB_PASSWORD:?Configure BOOK_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${BOOK_ROOT_PASSWORD:?Configure BOOK_ROOT_PASSWORD}
+    volumes:
+      - books-db:/var/lib/mysql
+      - ./mysql.sql:/docker-entrypoint-initdb.d/01-books.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$${MYSQL_PASSWORD} mysql -h 127.0.0.1 -u books books -N -e 'select count(*) from books'"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  pricing:
+    build: .
+    image: mliaedu/loans:local
+    environment: {SPRING_PROFILES_ACTIVE: pricing}
+    ports: ["127.0.0.1:18073:8080"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
+      interval: 3s
+      timeout: 5s
+      start_period: 30s
+      retries: 25
+  book1:
+    <<: *book
+    environment: {<<: *book-env, INSTANCE_ID: book1}
+    ports: ["127.0.0.1:18070:8080"]
+  book2:
+    <<: *book
+    environment: {<<: *book-env, INSTANCE_ID: book2}
+    ports: ["127.0.0.1:18071:8080"]
+  book3:
+    <<: *book
+    environment: {<<: *book-env, INSTANCE_ID: book3}
+    ports: ["127.0.0.1:18072:8080"]
+volumes:
+  books-db:
